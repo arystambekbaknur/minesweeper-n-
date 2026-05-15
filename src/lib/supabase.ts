@@ -4,6 +4,7 @@ import { normalizeSnapshot, type PlayerSnapshot } from "@/lib/storage";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const publicSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 
 let browserClient: SupabaseClient | null = null;
 
@@ -27,6 +28,18 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
 
   return browserClient;
+}
+
+export function getAuthRedirectUrl(): string {
+  if (publicSiteUrl) {
+    return normalizeRedirectUrl(publicSiteUrl);
+  }
+
+  if (typeof window !== "undefined") {
+    return normalizeRedirectUrl(window.location.origin);
+  }
+
+  return "http://localhost:3000";
 }
 
 export function mapSession(session: Session | null): { id: string; email: string } | null {
@@ -84,4 +97,8 @@ export async function saveRemoteSnapshot(
   if (error) {
     throw error;
   }
+}
+
+function normalizeRedirectUrl(url: string): string {
+  return url.endsWith("/") ? url : `${url}/`;
 }

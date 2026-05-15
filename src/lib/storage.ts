@@ -1,4 +1,5 @@
 import type { Cell, DifficultyId } from "@/lib/minesweeper";
+import type { BattleChallenge } from "@/lib/battle";
 import { DEFAULT_SKIN_ID, normalizeSkinId, type SkinId } from "@/lib/skins";
 import {
   defaultLeaderboardProfile,
@@ -39,11 +40,12 @@ export type GameRecord = {
   flagsPlaced: number;
   boardFootprint: string;
   createdAt: string;
+  battleChallenge?: BattleChallenge;
   replay?: GameReplay;
 };
 
 export type InteractionMode = "reveal" | "flag";
-export type GameMode = "standard" | "daily";
+export type GameMode = "standard" | "daily" | "battle";
 
 export type ActiveReplayDraft = {
   initialBoard: Cell[][] | null;
@@ -58,6 +60,7 @@ export type ActiveGameSnapshot = {
   moves: number;
   interactionMode: InteractionMode;
   mode: GameMode;
+  battleChallenge?: BattleChallenge;
   replayDraft?: ActiveReplayDraft;
 };
 
@@ -193,6 +196,8 @@ function isGameRecord(value: unknown): value is GameRecord {
     typeof record.flagsPlaced === "number" &&
     typeof record.boardFootprint === "string" &&
     typeof record.createdAt === "string" &&
+    (typeof record.battleChallenge === "undefined" ||
+      isBattleChallenge(record.battleChallenge)) &&
     (typeof record.replay === "undefined" || isGameReplay(record.replay))
   );
 }
@@ -211,9 +216,26 @@ function isActiveGameSnapshot(value: unknown): value is ActiveGameSnapshot {
     typeof snapshot.seconds === "number" &&
     typeof snapshot.moves === "number" &&
     (snapshot.interactionMode === "reveal" || snapshot.interactionMode === "flag") &&
-    (snapshot.mode === "standard" || snapshot.mode === "daily") &&
+    (snapshot.mode === "standard" || snapshot.mode === "daily" || snapshot.mode === "battle") &&
+    (typeof snapshot.battleChallenge === "undefined" ||
+      isBattleChallenge(snapshot.battleChallenge)) &&
     isCellGrid(snapshot.board) &&
     (typeof snapshot.replayDraft === "undefined" || isActiveReplayDraft(snapshot.replayDraft))
+  );
+}
+
+function isBattleChallenge(value: unknown): value is BattleChallenge {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const challenge = value as Partial<BattleChallenge>;
+  return (
+    (challenge.difficultyId === "quick" ||
+      challenge.difficultyId === "classic" ||
+      challenge.difficultyId === "expert") &&
+    typeof challenge.seed === "string" &&
+    /^[a-z0-9-]{6,32}$/i.test(challenge.seed)
   );
 }
 

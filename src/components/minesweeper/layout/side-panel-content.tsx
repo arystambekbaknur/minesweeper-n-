@@ -13,6 +13,7 @@ const panelHints: Partial<Record<SidePanelId, { title: string; copy: string }>> 
 
 export function SidePanelContent({
   activePanel,
+  battlePanel,
   citiesPanel,
   dailyPanel,
   helpPanel,
@@ -21,6 +22,7 @@ export function SidePanelContent({
   statsPanel,
 }: {
   activePanel: SidePanelId;
+  battlePanel: ReactNode;
   citiesPanel: ReactNode;
   dailyPanel: ReactNode;
   helpPanel: ReactNode;
@@ -41,6 +43,10 @@ export function SidePanelContent({
 
   if (activePanel === "daily") {
     return dailyPanel;
+  }
+
+  if (activePanel === "battle") {
+    return battlePanel;
   }
 
   if (activePanel === "cities") {

@@ -28,6 +28,16 @@ import {
   buildCoachAdvice,
 } from "@/lib/coach";
 import {
+  BATTLE_QUERY_PARAM,
+  buildBattleStartBoard,
+  buildBattleUrl,
+  createBattleChallenge,
+  getBattleChallengeId,
+  isSameBattleChallenge,
+  parseBattleChallenge,
+  type BattleChallenge,
+} from "@/lib/battle";
+import {
   createSeededRandom,
   getDailyChallengeDateKey,
   getDailyChallengeLabel,
@@ -55,7 +65,6 @@ import {
   buildTutorialSteps,
 } from "@/lib/player-insights";
 import {
-  DEFAULT_SKIN_ID,
   buildSkinUnlockContext,
   isSkinUnlocked,
   normalizeSkinId,
@@ -87,6 +96,7 @@ import {
 } from "@/lib/sync-policy";
 import {
   getSupabaseClient,
+  getAuthRedirectUrl,
   isSupabaseConfigured,
   loadRemoteSnapshot,
   mapSession,
@@ -95,6 +105,7 @@ import {
 import {
   AppHeader,
   AccountDialog,
+  BattlePanel,
   CitiesPanel,
   DailyPanel,
   GameSection,
@@ -136,6 +147,9 @@ export function MinesweeperApp() {
   const [moves, setMoves] = useState(0);
   const [boardZoom, setBoardZoom] = useState(getDefaultZoom("quick"));
   const [gameMode, setGameMode] = useState<GameMode>("standard");
+  const [battleChallenge, setBattleChallenge] = useState<BattleChallenge | null>(null);
+  const [battleShareUrl, setBattleShareUrl] = useState("");
+  const [battleMessage, setBattleMessage] = useState("");
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("reveal");
   const [replayInitialBoard, setReplayInitialBoard] = useState<Cell[][] | null>(null);
   const [replayActions, setReplayActions] = useState<ReplayAction[]>([]);
@@ -180,6 +194,11 @@ export function MinesweeperApp() {
   const scaledCellSize = Math.round(boardCellSize * boardZoom);
   const hasActiveProgress = shouldPersistActiveGame(board, status, moves);
   const replayRecords = history.filter((record) => record.replay);
+  const battleRecords = battleChallenge
+    ? history
+        .filter((record) => isSameBattleChallenge(record.battleChallenge, battleChallenge))
+        .sort((left, right) => left.durationSeconds - right.durationSeconds || left.moves - right.moves)
+    : [];
   const selectedReplayRecord =
     replayRecords.find((record) => record.id === selectedReplayId) ?? replayRecords[0] ?? null;
   const activeReplay = selectedReplayRecord?.replay;
@@ -281,6 +300,12 @@ export function MinesweeperApp() {
       setMoves(resumedGame?.moves ?? 0);
       setBoardZoom(getDefaultZoom(nextDifficultyId));
       setGameMode(resumedGame?.mode ?? "standard");
+      setBattleChallenge(resumedGame?.battleChallenge ?? null);
+      setBattleShareUrl(
+        resumedGame?.battleChallenge && typeof window !== "undefined"
+          ? buildBattleUrl(window.location.origin, resumedGame.battleChallenge)
+          : ""
+      );
       setInteractionMode(resumedGame?.interactionMode ?? "reveal");
       setReplayInitialBoard(resumedGame?.replayDraft?.initialBoard ?? null);
       setReplayActions(resumedGame?.replayDraft?.actions ?? []);
@@ -415,23 +440,31 @@ export function MinesweeperApp() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      const url = new URL(window.location.href);
+      const challenge = parseBattleChallenge(url.searchParams.get(BATTLE_QUERY_PARAM));
+      if (!challenge) {
+        return;
+      }
+
+      setBattleChallenge(challenge);
+      setBattleShareUrl(buildBattleUrl(window.location.origin, challenge));
+      setBattleMessage("Battle link найден. Нажмите «Принять батл», чтобы сыграть это поле.");
+      setActivePanel("battle");
+    });
+  }, [hydrated]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.dataset.skin = activeSkinId;
   }, [activeSkinId]);
-
-  useEffect(() => {
-    if (!hydrated) {
-      return;
-    }
-
-    const resolvedSkinId = resolveActiveSkinId(activeSkinId, skinContext);
-    if (resolvedSkinId !== activeSkinId) {
-      setActiveSkinId(resolvedSkinId);
-    }
-  }, [activeSkinId, hydrated, skinContext]);
 
   useEffect(() => {
     if (!supabaseEnabled) {
@@ -491,7 +524,8 @@ export function MinesweeperApp() {
         interactionMode,
         gameMode,
         replayInitialBoard,
-        replayActions
+        replayActions,
+        gameMode === "battle" ? battleChallenge : null
       ),
       proUnlocked,
       coachEnabled,
@@ -504,6 +538,7 @@ export function MinesweeperApp() {
     activeDifficultyId,
     activeSkinId,
     authResolved,
+    battleChallenge,
     board,
     coachEnabled,
     gameMode,
@@ -546,6 +581,11 @@ export function MinesweeperApp() {
     nextDifficultyId: DifficultyId = activeDifficultyId,
     nextMode: GameMode = gameMode
   ) {
+    if (nextMode === "battle" && battleChallenge) {
+      startBattleChallenge(battleChallenge);
+      return;
+    }
+
     const nextDifficulty = DIFFICULTIES[nextDifficultyId];
     startTransition(() => {
       setBoard(createEmptyBoard(nextDifficulty.rows, nextDifficulty.cols));
@@ -554,6 +594,12 @@ export function MinesweeperApp() {
       setMoves(0);
       setBoardZoom(getDefaultZoom(nextDifficultyId));
       setGameMode(nextMode);
+      if (nextMode !== "battle") {
+        setBattleChallenge(null);
+        setBattleShareUrl("");
+        setBattleMessage("");
+        clearBattleUrl();
+      }
       setInteractionMode("reveal");
       setReplayInitialBoard(null);
       setReplayActions([]);
@@ -567,9 +613,82 @@ export function MinesweeperApp() {
   }
 
   function startDailyChallenge() {
-    setActivePanel("play");
+    setActivePanel("battle");
     setActiveDifficultyId("classic");
     resetGame("classic", "daily");
+  }
+
+  function createAndStartBattle(nextDifficultyId: DifficultyId) {
+    startBattleChallenge(createBattleChallenge(nextDifficultyId));
+  }
+
+  function startBattleChallenge(challenge: BattleChallenge) {
+    const startBoard = buildBattleStartBoard(challenge);
+    const shareUrl = getBattleShareUrl(challenge);
+
+    replaceBattleUrl(challenge);
+    setActivePanel("play");
+    setActiveDifficultyId(challenge.difficultyId);
+    startTransition(() => {
+      setBoard(startBoard);
+      setStatus("running");
+      setSeconds(0);
+      setMoves(0);
+      setBoardZoom(getDefaultZoom(challenge.difficultyId));
+      setGameMode("battle");
+      setBattleChallenge(challenge);
+      setBattleShareUrl(shareUrl);
+      setBattleMessage("Battle запущен. Отправьте ссылку другу и сравните результат.");
+      setInteractionMode("reveal");
+      setReplayInitialBoard(startBoard);
+      setReplayActions([]);
+    });
+  }
+
+  async function copyBattleLink() {
+    if (!battleShareUrl) {
+      setBattleMessage("Сначала создайте battle link.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(battleShareUrl);
+      setBattleMessage("Ссылка скопирована.");
+    } catch {
+      setBattleMessage("Не удалось скопировать автоматически. Ссылку можно выделить вручную.");
+    }
+  }
+
+  function getBattleShareUrl(challenge: BattleChallenge): string {
+    if (typeof window === "undefined") {
+      return "";
+    }
+
+    return buildBattleUrl(window.location.origin, challenge);
+  }
+
+  function replaceBattleUrl(challenge: BattleChallenge) {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set(BATTLE_QUERY_PARAM, getBattleChallengeId(challenge));
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function clearBattleUrl() {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(BATTLE_QUERY_PARAM)) {
+      return;
+    }
+
+    url.searchParams.delete(BATTLE_QUERY_PARAM);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
 
   function selectReplayStep(nextStep: number) {
@@ -594,7 +713,7 @@ export function MinesweeperApp() {
 
   function quickStart() {
     setActiveDifficultyId("quick");
-    resetGame("quick");
+    resetGame("quick", "standard");
   }
 
   function changeBoardZoom(direction: "in" | "out" | "reset") {
@@ -640,15 +759,21 @@ export function MinesweeperApp() {
       id: crypto.randomUUID(),
       difficultyId: activeDifficultyId,
       difficultyLabel:
-        gameMode === "daily"
+        gameMode === "battle" && battleChallenge
+          ? `Battle ${difficulty.label} • ${battleChallenge.seed.toUpperCase()}`
+          : gameMode === "daily"
           ? `Daily ${difficulty.label} • ${getDailyChallengeLabel()}`
           : difficulty.label,
       outcome,
       durationSeconds: seconds,
       moves: nextMoves,
       flagsPlaced: countFlags(nextBoard),
-      boardFootprint: `${difficulty.rows}x${difficulty.cols}`,
+      boardFootprint:
+        gameMode === "battle" && battleChallenge
+          ? `${difficulty.rows}x${difficulty.cols}:${getBattleChallengeId(battleChallenge)}`
+          : `${difficulty.rows}x${difficulty.cols}`,
       createdAt: new Date().toISOString(),
+      ...(gameMode === "battle" && battleChallenge ? { battleChallenge } : {}),
       replay,
     };
 
@@ -770,7 +895,7 @@ export function MinesweeperApp() {
         email,
         password: authPassword,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: getAuthRedirectUrl(),
         },
       });
 
@@ -880,6 +1005,17 @@ export function MinesweeperApp() {
         sidePanel={
           <SidePanelContent
             activePanel={activePanel}
+            battlePanel={
+              <BattlePanel
+                battleRecords={battleRecords}
+                challenge={battleChallenge}
+                message={battleMessage}
+                onCopyLink={() => void copyBattleLink()}
+                onCreateBattle={createAndStartBattle}
+                onStartBattle={startBattleChallenge}
+                shareUrl={battleShareUrl}
+              />
+            }
             citiesPanel={
               <CitiesPanel
                 adsEnabled={adsEnabled}

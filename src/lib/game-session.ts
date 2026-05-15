@@ -5,6 +5,7 @@ import {
   type DifficultyId,
   type GameStatus,
 } from "@/lib/minesweeper";
+import type { BattleChallenge } from "@/lib/battle";
 import {
   type ActiveGameSnapshot,
   type GameMode,
@@ -21,7 +22,8 @@ export function buildActiveGameSnapshot(
   interactionMode: InteractionMode,
   mode: GameMode,
   replayInitialBoard: Cell[][] | null,
-  replayActions: ReplayAction[]
+  replayActions: ReplayAction[],
+  battleChallenge: BattleChallenge | null
 ): ActiveGameSnapshot | null {
   if (!shouldPersistActiveGame(board, status, moves)) {
     return null;
@@ -35,6 +37,7 @@ export function buildActiveGameSnapshot(
     moves,
     interactionMode,
     mode,
+    ...(battleChallenge ? { battleChallenge } : {}),
     replayDraft: {
       initialBoard: replayInitialBoard,
       actions: replayActions,

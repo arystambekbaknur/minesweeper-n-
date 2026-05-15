@@ -4,6 +4,7 @@ export { AppHeader } from "@/components/minesweeper/app-header";
 export { GameSection } from "@/components/minesweeper/game-section";
 export { ReplaySection } from "@/components/minesweeper/replay-section";
 export {
+  BattlePanel,
   CitiesPanel,
   DailyPanel,
   HelpPanel,

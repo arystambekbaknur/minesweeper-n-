@@ -82,9 +82,9 @@ export function GameSection({
             {item.label}
           </button>
         ))}
-        {gameMode === "daily" ? (
+        {gameMode === "daily" || gameMode === "battle" ? (
           <span className="difficulty-tab daily-badge" role="status">
-            Daily
+            {gameMode === "battle" ? "Battle" : "Daily"}
           </span>
         ) : null}
       </div>
@@ -172,7 +172,9 @@ export function GameSection({
         </div>
         <p className="board-hint">
           Координаты читаются как ряд и колонка: R1 C8 = первая строка, восьмая колонка.{" "}
-          {gameMode === "daily"
+          {gameMode === "battle"
+            ? "Battle seed · одинаковая доска по ссылке"
+            : gameMode === "daily"
             ? `Доска дня · ${getDailyChallengeLabel()}`
             : `${difficulty.rows}×${difficulty.cols} · ${difficulty.mines} мин`}
           {progress > 0 && status === "running" ? ` · ${progress}%` : ""}

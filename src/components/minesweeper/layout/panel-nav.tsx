@@ -1,10 +1,19 @@
 "use client";
 
-export type SidePanelId = "play" | "daily" | "cities" | "stats" | "history" | "help" | "pro";
+export type SidePanelId =
+  | "play"
+  | "daily"
+  | "battle"
+  | "cities"
+  | "stats"
+  | "history"
+  | "help"
+  | "pro";
 
 const panels: Array<{ id: SidePanelId; label: string; short: string }> = [
   { id: "play", label: "Игра", short: "▶" },
   { id: "daily", label: "Daily", short: "D" },
+  { id: "battle", label: "Battle", short: "B" },
   { id: "cities", label: "Города", short: "🏙" },
   { id: "stats", label: "Статы", short: "📊" },
   { id: "history", label: "История", short: "📜" },

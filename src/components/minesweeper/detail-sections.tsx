@@ -8,6 +8,10 @@ import {
   type DifficultyId,
   type GameStatus,
 } from "@/lib/minesweeper";
+import {
+  getBattleChallengeId,
+  type BattleChallenge,
+} from "@/lib/battle";
 import { getDailyChallengeLabel } from "@/lib/daily";
 import {
   CITY_OPTIONS,
@@ -70,6 +74,134 @@ export function DailyPanel({
       <button className="primary-action w-full" onClick={onStartDaily} type="button">
         Играть daily
       </button>
+    </PanelCard>
+  );
+}
+
+export function BattlePanel({
+  battleRecords,
+  challenge,
+  message,
+  onCopyLink,
+  onCreateBattle,
+  onStartBattle,
+  shareUrl,
+}: {
+  battleRecords: GameRecord[];
+  challenge: BattleChallenge | null;
+  message: string;
+  onCopyLink: () => void;
+  onCreateBattle: (difficultyId: DifficultyId) => void;
+  onStartBattle: (challenge: BattleChallenge) => void;
+  shareUrl: string;
+}) {
+  const challengeDifficulty = challenge ? DIFFICULTIES[challenge.difficultyId] : null;
+
+  return (
+    <PanelCard
+      description="Асинхронный батл: одинаковое seeded-поле по ссылке, победитель определяется по времени и ходам."
+      title="Battle Mode"
+    >
+      <div className="challenge-panel">
+        <div className="challenge-kicker">
+          <span>Формат</span>
+          <strong>Challenge link</strong>
+        </div>
+        <div className="challenge-grid">
+          <div className="challenge-cell">
+            <span>Поле</span>
+            <strong>Same seed</strong>
+          </div>
+          <div className="challenge-cell">
+            <span>Старт</span>
+            <strong>Center open</strong>
+          </div>
+          <div className="challenge-cell">
+            <span>Победа</span>
+            <strong>Time + moves</strong>
+          </div>
+        </div>
+      </div>
+
+      <div className="mode-rack flex-wrap" aria-label="Создать battle">
+        {difficultyList.map((difficulty) => (
+          <button
+            className="mode-chip"
+            key={difficulty.id}
+            onClick={() => onCreateBattle(difficulty.id)}
+            type="button"
+          >
+            {difficulty.id}
+          </button>
+        ))}
+      </div>
+
+      {challenge && challengeDifficulty ? (
+        <div className="space-y-3">
+          <div className="challenge-grid">
+            <div className="challenge-cell">
+              <span>Сложность</span>
+              <strong>{challengeDifficulty.label}</strong>
+            </div>
+            <div className="challenge-cell">
+              <span>Seed</span>
+              <strong>{challenge.seed.toUpperCase()}</strong>
+            </div>
+            <div className="challenge-cell">
+              <span>ID</span>
+              <strong>{getBattleChallengeId(challenge)}</strong>
+            </div>
+          </div>
+
+          {shareUrl ? (
+            <input
+              className="input-field"
+              onFocus={(event) => event.currentTarget.select()}
+              readOnly
+              value={shareUrl}
+            />
+          ) : null}
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button className="primary-action" onClick={() => onStartBattle(challenge)} type="button">
+              Играть это поле
+            </button>
+            <button className="secondary-action" onClick={onCopyLink} type="button">
+              Скопировать ссылку
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="empty-state">
+          Создайте battle link или откройте ссылку друга. Поле будет одинаковым для всех, кто
+          играет по этому seed.
+        </div>
+      )}
+
+      {message ? <p className="text-sm text-[var(--muted)]">{message}</p> : null}
+
+      {challenge ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-[var(--foreground)]">Ваши результаты по этому battle</p>
+          {battleRecords.length === 0 ? (
+            <div className="empty-state">Пока нет завершённых попыток по этой ссылке.</div>
+          ) : (
+            battleRecords.slice(0, 5).map((record, index) => (
+              <div className="list-row" key={record.id}>
+                <div>
+                  <p className="text-sm font-medium text-[var(--foreground)]">
+                    #{index + 1} {record.outcome === "won" ? "Победа" : "Поражение"}
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">{record.moves} ходов</p>
+                </div>
+                <p className="text-sm font-semibold text-[var(--foreground)]">
+                  {formatDuration(record.durationSeconds)}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
     </PanelCard>
   );
 }
